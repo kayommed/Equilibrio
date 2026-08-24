@@ -1,11 +1,129 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Equilibrio</title>
+    <title>Detector de Inclinação com Alarme</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding-top: 50px;
+            background-color: #222;
+            color: #fff;
+            transition: background-color 0.3s;
+        }
+        #status {
+            font-size: 2rem;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+        .card {
+            background: #333;
+            padding: 20px;
+            border-radius: 10px;
+            display: inline-block;
+            margin-top: 20px;
+        }
+        button {
+            padding: 15px 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            background-color: #00C851;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+    </style>
 </head>
 <body>
-    <h1>Welcome to Equilibrio</h1>
+
+    <h1>Detector de Inclinação</h1>
+    <div id="status">Aguardando ativação...</div>
+    
+    <div class="card">
+        <p>Beta (Frente/Trás): <span id="beta">0</span>°</p>
+        <p>Gamma (Esquerda/Direita): <span id="gamma">0</span>°</p>
+    </div>
+
+    <br><br>
+    <button onclick="ativarTudo()">Ativar Sensores e Alarme</button>
+
+    <script>
+        let audioCtx = null;
+        let isAlarmPlaying = false;
+        let oscillator = null;
+
+        function ativarTudo() {
+            // Inicializa o contexto de áudio (navegadores exigem interação do usuário para liberar som)
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+            // Liberação dos sensores no mobile
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission()
+                    .then(response => {
+                        if (response === 'granted') {
+                            window.addEventListener('deviceorientation', handleOrientation);
+                            document.getElementById('status').innerText = "Sistema Ativo!";
+                        } else {
+                            alert("Permissão negada para os sensores.");
+                        }
+                    }).catch(console.error);
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+                document.getElementById('status').innerText = "Sistema Ativo!";
+            }
+        }
+
+        function tocarAlarme(ligar) {
+            if (!audioCtx) return;
+
+            if (ligar && !isAlarmPlaying) {
+                isAlarmPlaying = true;
+                // Cria um oscilador para gerar o som de bipe/alarme
+                oscillator = audioCtx.createOscillator();
+                let gainNode = audioCtx.createGain();
+
+                oscillator.type = 'sine'; // Tipo de onda sonora
+                oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); // Frequência do som (Hz)
+                
+                // Conecta o som ao alto-falante
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                oscillator.start();
+            } else if (!ligar && isAlarmPlaying) {
+                isAlarmPlaying = false;
+                if (oscillator) {
+                    oscillator.stop();
+                    oscillator.disconnect();
+                    oscillator = null;
+                }
+            }
+        }
+
+        function handleOrientation(event) {
+            let beta = event.beta;   // Frente/Trás
+            let gamma = event.gamma; // Esquerda/Direita
+
+            document.getElementById('beta').innerText = beta ? beta.toFixed(1) : 0;
+            document.getElementById('gamma').innerText = gamma ? gamma.toFixed(1) : 0;
+
+            let statusEl = document.getElementById('status');
+            let limiteGraus = 15; // Limite de inclinação para disparar o alarme
+
+            if (Math.abs(beta) > limiteGraus || Math.abs(gamma) > limiteGraus) {
+                statusEl.innerText = "INCLINADO! ALARME!";
+                statusEl.style.color = "#ff4444";
+                document.body.style.backgroundColor = "#511"; // Alerta visual de fundo
+                tocarAlarme(true); // Dispara o som
+            } else {
+                statusEl.innerText = "RETO / ALINHADO";
+                statusEl.style.color = "#00C851";
+                document.body.style.backgroundColor = "#222"; // Volta ao normal
+                tocarAlarme(false); // Desliga o som
+            }
+        }
+    </script>
 </body>
 </html>
